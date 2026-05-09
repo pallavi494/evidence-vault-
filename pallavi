@@ -1,0 +1,247 @@
+EvidenceVault/
+│
+├── backend/
+│   ├── app.py
+│   ├── requirements.txt
+│   ├── .env
+│   ├── uploads/
+│   └── vault.db
+│
+└── frontend/
+    ├── package.json
+    ├── src/
+    │   ├── App.js
+    │   ├── index.js
+    │   └── styles.css
+
+backend/requirements.txt
+flask
+flask-cors
+flask-jwt-extended
+flask-sqlalchemy
+python-dotenv
+cryptography
+werkzeug
+
+backend/.env
+
+SECRET_KEY=supersecretkey
+JWT_SECRET_KEY=jwtsecretkey
+FERNET_KEY=REPLACE_WITH_GENERATED_KEY
+
+Generate Fernet key:
+from cryptography.fernet import Fernet
+print(Fernet.generate_key().decode())
+
+backend/app.py
+
+import os
+    with open(encrypted_path, 'rb') as ef:
+        encrypted_data = ef.read()
+
+    decrypted_data = fernet.decrypt(encrypted_data)
+
+    temp_output = os.path.join(
+        app.config['UPLOAD_FOLDER'],
+        f'decrypted_{evidence.filename}'
+    )
+
+    with open(temp_output, 'wb') as df:
+        df.write(decrypted_data)
+
+    return send_file(temp_output, as_attachment=True)
+
+
+# ---------------- VERIFY HASH ---------------- #
+
+@app.route('/verify/<int:evidence_id>', methods=['GET'])
+@jwt_required()
+def verify_hash(evidence_id):
+    evidence = Evidence.query.get_or_404(evidence_id)
+
+    encrypted_path = os.path.join(
+        app.config['UPLOAD_FOLDER'],
+        evidence.encrypted_filename
+    )
+
+    with open(encrypted_path, 'rb') as ef:
+        encrypted_data = ef.read()
+
+    decrypted_data = fernet.decrypt(encrypted_data)
+
+    temp_output = os.path.join(
+        app.config['UPLOAD_FOLDER'],
+        f'verify_{evidence.filename}'
+    )
+
+    with open(temp_output, 'wb') as df:
+        df.write(decrypted_data)
+
+    current_hash = sha256_hash(temp_output)
+
+    os.remove(temp_output)
+
+    return jsonify({
+        'stored_hash': evidence.sha256,
+        'current_hash': current_hash,
+        'verified': evidence.sha256 == current_hash
+    })
+
+
+# ---------------- MAIN ---------------- #
+
+if __name__ == '__main__':
+    with app.app_context():
+        db.create_all()
+
+    app.run(debug=True)
+
+FRONTEND
+
+frontend/package.json
+{
+  "name": "evidence-vault-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "axios": "^1.6.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-scripts": "5.0.1"
+  },
+  "scripts": {
+    "start": "react-scripts start"
+  }
+}
+
+frontend/src/index.js
+
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+import './styles.css';
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+
+frontend/src/styles.css
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f3f4f6;
+}
+
+.container {
+  width: 500px;
+  margin: 40px auto;
+  background: white;
+  padding: 20px;
+  border-radius: 10px;
+  box-shadow: 0 0 10px rgba(0,0,0,0.1);
+}
+
+input, button {
+  width: 100%;
+  padding: 10px;
+  margin-top: 10px;
+}
+
+button {
+  background: #2563eb;
+  color: white;
+  border: none;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #1d4ed8;
+}
+
+.card {
+  border: 1px solid #ddd;
+  padding: 10px;
+  margin-top: 10px;
+  border-radius: 5px;
+}
+
+frontend/src/App.js
+
+import React, { useState, useEffect } from 'react';
+
+      setEvidence(res.data);
+    } catch (err) {
+      console.log(err);
+    }
+  }
+
+  async function verify(id) {
+    const res = await axios.get(`${API}/verify/${id}`, {
+      headers
+    });
+
+    alert(`Verified: ${res.data.verified}`);
+  }
+
+  function download(id) {
+    window.open(`${API}/download/${id}`, '_blank');
+  }
+
+  useEffect(() => {
+    if (token) {
+      loadEvidence();
+    }
+  }, [token]);
+
+  return (
+    <div className="container">
+      <h1>Evidence Vault</h1>
+
+      <input
+        placeholder="Username"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+      />
+
+      <input
+        type="password"
+        placeholder="Password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+
+      <button onClick={register}>Register</button>
+      <button onClick={login}>Login</button>
+
+      {token && (
+        <>
+          <hr />
+
+          <input
+            type="file"
+            onChange={(e) => setFile(e.target.files[0])}
+          />
+
+          <button onClick={upload}>Upload Evidence</button>
+
+          <h2>Stored Evidence</h2>
+
+          {evidence.map((item) => (
+            <div key={item.id} className="card">
+              <p><b>File:</b> {item.filename}</p>
+              <p><b>SHA256:</b> {item.sha256}</p>
+              <p><b>Uploaded By:</b> {item.uploaded_by}</p>
+              <button onClick={() => verify(item.id)}>
+                Verify
+              </button>
+              <button onClick={() => download(item.id)}>
+                Download
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
